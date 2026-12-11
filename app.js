@@ -167,6 +167,9 @@ function renderTableRows(dataChunk, startIndex) {
         return;
     }
 
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
     dataChunk.forEach((row, index) => {
         const tr = document.createElement('tr');
         displayHeaders.forEach(header => {
@@ -236,11 +239,17 @@ function renderTableRows(dataChunk, startIndex) {
                 const currentStatus = row['CalculatedStatus'] ? row['CalculatedStatus'].toLowerCase() : '';
                 let cellValue = row['Link'] ? row['Link'].trim() : '';
                 
-                if (currentStatus === 'completed' || currentStatus === 'cancelled') {
-                    td.innerHTML = `<span class="closed-label">Closed</span>`;
+                const fromStr = (row['From'] || row['From '] || row['from'] || '').trim();
+                const fromDate = parseSheetDate(fromStr);
+                const hasCourseStarted = fromDate ? (today >= fromDate) : false;
+                
+                // Deactivate link if course has started (today >= From date), is In-progress, Completed, or Cancelled
+                if (hasCourseStarted || currentStatus === 'in-progress' || currentStatus === 'completed' || currentStatus === 'cancelled') {
+                    td.innerHTML = `<span class="closed-label">Nominations closed</span>`;
                 } 
                 else if (cellValue && cellValue.startsWith('http')) {
-                    td.innerHTML = `<a href="${cellValue}" target="_blank" class="nomination-btn">Submit Nomination</a>`;
+                    const closingNote = fromStr ? `<div style="font-size: 11px; color: #555; margin-top: 5px; line-height: 1.3;">Nomination Closing date - ${fromStr}</div>` : '';
+                    td.innerHTML = `<a href="${cellValue}" target="_blank" class="nomination-btn">Submit Nomination</a>${closingNote}`;
                 } else {
                     td.textContent = '';
                 }
@@ -281,13 +290,11 @@ function exportDashboardToPDF() {
     downloadButton.textContent = "⌛ Generating...";
     downloadButton.disabled = true;
 
-    // FORCES THE CONTAINER TO DROP SCROLL LIMITS TEMPORARILY SO ALL BROKEN PAGES CAPTURE
     if (container) {
         container.style.maxHeight = 'none';
         container.style.overflow = 'visible';
     }
 
-    // Populate the table with ALL currently active filtered data records
     renderTableRows(filteredData, 0);
 
     const options = {
@@ -304,7 +311,6 @@ function exportDashboardToPDF() {
         pagebreak: { mode: ['css', 'legacy'] }
     };
 
-    // Execute the PDF compile engine
     html2pdf().set(options).from(element).toPdf().get('pdf').then(function(pdf) {
         const totalPages = pdf.internal.getNumberOfPages();
         for (let i = 1; i <= totalPages; i++) {
@@ -315,7 +321,6 @@ function exportDashboardToPDF() {
             pdf.text('SPM NIWAS Training Calendar — Generated Automatically', 12, pdf.internal.pageSize.getHeight() - 8);
         }
     }).save().then(() => {
-        // Reset styles back to live screen dashboard configurations
         if (container) {
             container.style.maxHeight = '650px';
             container.style.overflow = 'auto';
